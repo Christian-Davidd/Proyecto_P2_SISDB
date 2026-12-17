@@ -15,34 +15,56 @@ docker version
 docker compose version
 ```
 
-**Inicio con PowerShell.** Ejecuta este comando desde la carpeta del proyecto. La primera vez crea el archivo local `.env` con tres claves aleatorias. En los siguientes arranques reutiliza las mismas claves.
+### Inicio automático con PowerShell
+
+Ejecuta este comando desde la carpeta del proyecto. En una copia nueva, el script genera tres claves aleatorias, las guarda en `.env` junto a `compose.yaml` y levanta los dos contenedores. Si ya existe `.env`, usa las claves de ese archivo.
 
 ```powershell
 .\iniciar.ps1
 ```
 
-**Inicio manual con Docker Compose.** Si usas otra terminal o PowerShell restringe la ejecución de scripts, copia `.env.example` como `.env` si todavía no existe. Edita la copia y escribe después de cada signo igual una clave distinta de 16 a 32 letras y números. Guarda el archivo y ejecuta estos comandos.
+### Inicio manual con Docker Compose
 
-```sh
-docker compose up -d --wait --wait-timeout 120
-docker compose ps
-```
+Usa estos pasos si trabajas desde Bash o PowerShell bloquea el script.
 
-Conserva `.env` en tu equipo mientras uses los volúmenes. MySQL configura las cuentas al crear los datos por primera vez. Editar el archivo después del arranque inicial no cambia las contraseñas guardadas en las bases.
+1. Si la carpeta aún no tiene un archivo `.env`, créalo a partir de la plantilla con este comando de PowerShell.
+
+   ```powershell
+   Copy-Item -LiteralPath .env.example -Destination .env
+   ```
+
+   En Bash, usa `cp .env.example .env`.
+
+2. Abre `.env` en un editor y completa las tres líneas vacías. Escribe una clave distinta de 16 a 32 letras y números después de cada signo `=`. Guarda el archivo con el nombre exacto `.env`.
+
+3. Levanta los dos contenedores desde esa misma carpeta.
+
+   ```sh
+   docker compose up -d --wait --wait-timeout 120
+   docker compose ps
+   ```
+
+Conserva el mismo `.env` mientras uses los volúmenes. MySQL guarda las contraseñas al inicializar los datos. Git ignora este archivo, así que cada compañero genera o configura sus propias claves en su copia.
 
 Espera a que `quito` y `guayaquil` aparezcan como `healthy`. Compose inicia Quito primero y espera a que la tabla esté disponible. Después inicia Guayaquil, que obtiene la tabla y sus registros por replicación.
 
 ## 2. Abrir las dos sesiones
 
-Consulta el archivo local `.env` antes de compartir pantalla. Cuando aparezca `Enter password:`, escribe únicamente el valor situado después de `=` para la cuenta indicada. La terminal oculta los caracteres al escribir.
+Abre el archivo local `.env` antes de compartir pantalla. En Windows puedes abrirlo con `notepad .env`. Cuando MySQL muestre `Enter password:`, pega solo el valor que aparece después del signo `=` en la línea correspondiente y pulsa Enter. La terminal mantiene la clave oculta mientras la ingresas.
 
-**Terminal 1 · Quito** — Usa la clave `CATALOGO_PASSWORD`. El usuario `catalogo` tiene permisos de lectura, creación, modificación y eliminación de filas en `productos`.
+| Sesión | Usuario | Línea del archivo `.env` |
+| --- | --- | --- |
+| Terminal 1 · Quito | `catalogo` | `CATALOGO_PASSWORD` |
+| Terminal 2 · Guayaquil | `root` | `MYSQL_ROOT_PASSWORD` |
+| Conexión entre las dos bases | `replicador` | `REPLICA_PASSWORD` (Docker Compose la pasa a los scripts de MySQL) |
+
+**Terminal 1 · Quito.** Abre la sesión con el usuario `catalogo` para ejecutar el CRUD.
 
 ```sh
 docker compose exec quito mysql --default-character-set=utf8mb4 -u catalogo -p supermercado
 ```
 
-**Terminal 2 · Guayaquil** — Usa la clave `MYSQL_ROOT_PASSWORD`. La cuenta `root` permite pausar y reanudar la replicación durante la exposición. La opción `super_read_only` bloquea las escrituras directas sobre el catálogo, incluso para esta cuenta.
+**Terminal 2 · Guayaquil.** Abre la sesión con `root` para consultar la réplica y poder pausarla durante la exposición. La opción `super_read_only` bloquea las escrituras directas sobre el catálogo, incluso para esta cuenta.
 
 ```sh
 docker compose exec guayaquil mysql --default-character-set=utf8mb4 -u root -p supermercado
@@ -159,6 +181,8 @@ Para continuar otro día, repite el comando de inicio del paso 1 y abre las dos 
 
 - **Docker no responde.** Inicia Docker Desktop y espera a que `docker version` muestre las secciones de cliente y servidor.
 - **Falta el archivo de configuración.** Ubícate en la carpeta de `compose.yaml` en ambas terminales.
+- **Docker Compose pide completar `.env`.** Comprueba que el archivo se llame exactamente `.env`, que esté junto a `compose.yaml` y que las tres líneas tengan un valor.
+- **MySQL devuelve `Access denied`.** Comprueba el usuario y la clave de esa terminal en la tabla del paso 2. Si cambiaste `.env` después del primer arranque, recupera las claves con las que inicializaste los volúmenes.
 - **Una sede no llega a `healthy`.** Ejecuta `docker compose logs --tail 60 quito guayaquil` en la terminal del sistema. Comprueba que descargaste también las carpetas `mysql` y `practica`.
 - **El precio sigue desactualizado.** Consulta `SHOW REPLICA STATUS\G` en Guayaquil. Si dejaste el canal en pausa, ejecuta `START REPLICA;`. Si hay un error, revisa `Last_IO_Error` y `Last_SQL_Error`.
 
