@@ -1,0 +1,64 @@
+name: supermercado-replicacion
+
+x-entorno: &entorno
+  MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Ejecuta iniciar.ps1 o completa .env}
+  REPLICA_PASSWORD: ${REPLICA_PASSWORD:?Ejecuta iniciar.ps1 o completa .env}
+  MYSQL_ROOT_HOST: localhost
+  MYSQL_INITDB_SKIP_TZINFO: "1"
+
+x-mysql: &mysql
+  image: mysql:8.4
+  environment: *entorno
+  healthcheck:
+    # El servidor temporal de inicialización solo escucha por socket.
+    test:
+      - CMD-SHELL
+      - >-
+        MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql -u root -Nse
+        'SELECT codigo FROM supermercado.productos LIMIT 0; SELECT @@skip_networking' | grep -qx 0
+    interval: 3s
+    timeout: 5s
+    start_period: 40s
+    retries: 20
+
+services:
+  quito:
+    <<: *mysql
+    hostname: quito
+    environment:
+      <<: *entorno
+      CATALOGO_PASSWORD: ${CATALOGO_PASSWORD:?Ejecuta iniciar.ps1 o completa .env}
+    command:
+      - --server-id=1
+      - --log-bin=quito-bin
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+    volumes:
+      - datos_quito:/var/lib/mysql
+      - ./mysql/quito:/docker-entrypoint-initdb.d:ro
+      - ./practica:/practica:ro
+
+  guayaquil:
+    <<: *mysql
+    hostname: guayaquil
+    depends_on:
+      quito:
+        condition: service_healthy
+    command:
+      - --server-id=2
+      - --relay-log=guayaquil-relay
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --replicate-wild-do-table=supermercado.%
+    volumes:
+      - datos_guayaquil:/var/lib/mysql
+      - ./mysql/guayaquil:/docker-entrypoint-initdb.d:ro
+      - ./practica:/practica:ro
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  datos_quito:
+  datos_guayaquil:
